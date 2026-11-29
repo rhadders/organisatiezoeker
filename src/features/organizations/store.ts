@@ -35,6 +35,23 @@ export function normalizeWebsite(raw: string | null | undefined): string | null 
   }
 }
 
+/*
+ * Kwam deze gemeente eerder al uit het ANBI-register, dan neemt de lijst van
+ * het kerkverband die regel over in plaats van een tweede aan te maken: op
+ * RSIN, of op plaats als daar precies één ANBI-gemeente van dit verband staat.
+ */
+async function adoptAnbiChurch(denomination: string, key: string, sourceList: string, rsin: string | null, place: string | null) {
+  if (!rsin && !place) return false;
+  const candidates = await query<{ id: string }>(
+    `select id from organizations where type = 'kerk' and denomination = $1 and external_key like 'anbi:%'
+       and (($2::text is not null and rsin = $2) or ($2::text is null and lower(place) = lower($3))) limit 2`,
+    [denomination, rsin, place],
+  );
+  if (candidates.length !== 1) return false;
+  await query("update organizations set external_key = $2, source_list = $3 where id = $1", [candidates[0].id, key, sourceList]);
+  return true;
+}
+
 /** Voegt toe of werkt bij op (denomination, external_key); logt gewijzigde velden. */
 export async function upsertOrganization(input: OrgInput): Promise<{ id: string; created: boolean; changed: string[] }> {
   const existing = await one<Record<string, unknown> & { id: string; blocked_at: string | null }>(
@@ -50,6 +67,11 @@ export async function upsertOrganization(input: OrgInput): Promise<{ id: string;
     rsin: input.rsin?.replace(/\D/g, "") || null,
     postal_address: input.postal_address?.trim() || null,
   };
+
+  if (!existing && clean.type === "kerk") {
+    const adopted = await adoptAnbiChurch(clean.denomination, clean.external_key, clean.source_list, clean.rsin, clean.place);
+    if (adopted) return upsertOrganization(input);
+  }
 
   if (!existing) {
     const row = await one<{ id: string }>(

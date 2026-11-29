@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { isChurchLike, parseAnbiXml, parseCbfRegister, usableWebsite } from "@/features/import/registers-parse";
+import { classifyChurch, isChurchLike, parseAnbiXml, parseCbfRegister, usableWebsite } from "@/features/import/registers-parse";
 import { cleanPlace, provinceFromPlace } from "@/features/organizations/place";
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), "utf8");
@@ -31,6 +31,46 @@ describe("ANBI-register", () => {
     expect(isChurchLike("Stichting Vrienden van de Bavokerk")).toBe(false);
     expect(isChurchLike("Stichting Voor Vrouwen Door Vrouwen")).toBe(false);
     expect(isChurchLike("Lectorium Rosicrucianum")).toBe(false);
+  });
+
+  it("laat stichtingen, koren en plaatsnamen met 'kerk' bij de goede doelen", () => {
+    expect(isChurchLike("De Stichting Orgelconcerten Grote Kerk Leeuwarden")).toBe(false);
+    expect(isChurchLike("Nationale Stichting De Nieuwe Kerk")).toBe(false);
+    expect(isChurchLike("Het Kerkraads Symphonie Orkest")).toBe(false);
+    expect(isChurchLike("Afdeling Eerste Hulp Kerkdriel")).toBe(false);
+    expect(isChurchLike("Kerkmeijer-de Regt")).toBe(false);
+  });
+
+  it("leidt het kerkverband af uit de naam", () => {
+    const d = (name: string) => {
+      const c = classifyChurch(name);
+      return c.kind === "kerk" ? c.denomination : c.kind;
+    };
+    expect(d("Parochie H. Gertrudis")).toBe("RK");
+    expect(d("Oud-katholieke Parochie H. Georgius")).toBe("OKK");
+    expect(d("Protestantse Gemeente Te Haarlem")).toBe("PKN");
+    expect(d("Gereformeerde Kerk Te Visvliet")).toBe("PKN");
+    expect(d("Christelijke Gereformeerde Kerk Te Drachten")).toBe("CGK");
+    expect(d("Nederlandse Gereformeerde Kerk Putten")).toBe("NGK");
+    expect(d("Hersteld Hervormde Gemeente Te Houten")).toBe("HHK");
+    expect(d("Gereformeerde Gemeente Uddel")).toBe("GG");
+    expect(d("Gereformeerde Gemeente In Nederland Te Groot Ammers")).toBe("GGiN");
+    expect(d("Oud Gereformeerde Gemeente In Nederland Te Rijssen")).toBe("OGG");
+    expect(d("Baptistengemeente Texel")).toBe("Baptisten");
+    expect(d("Pinkstergemeente Morgenstond Gouda")).toBe("Evangelisch");
+    expect(d("Doopsgezinde Gemeente Assen")).toBe("Doopsgezind");
+    expect(d("Remonstrantse Gemeente Te Rotterdam")).toBe("Remonstrants");
+    expect(d("Jehovah's Getuigen Stadskanaal")).toBe("Jehova");
+    expect(d("Grieks Orthodoxe Kerk")).toBe("Orthodox");
+    expect(d("Moskee Elfath Tegelen")).toBe("Islamitisch");
+    expect(d("Victory Outreach Kerk Den Haag")).toBe("Overig");
+  });
+
+  it("slaat onderdelen van een kerk over", () => {
+    expect(classifyChurch("Diaconie Van De Protestantse Gemeente Te Haarlem").kind).toBe("onderdeel");
+    expect(classifyChurch("College Van Kerkrentmeesters Der Hervormde Gemeente Te Ede").kind).toBe("onderdeel");
+    expect(classifyChurch("Classis Kampen Van De Gereformeerde Kerken Vrijgemaakt In Nederland").kind).toBe("onderdeel");
+    expect(classifyChurch("Pci Maria, Moeder Van De Kerk").kind).toBe("onderdeel");
   });
 
   it("negeert websites die niet van de instelling zelf zijn", () => {

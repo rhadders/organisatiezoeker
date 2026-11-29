@@ -64,17 +64,85 @@ export function parseAnbiXml(xml: string): AnbiRecord[] {
 }
 
 /*
- * Kerkelijke gemeenten en parochies staan ook in het ANBI-register. Die horen
- * bij de kerkverbanden, niet bij de goede doelen. Een stichting of vereniging
- * rond een kerk ("Stichting Vrienden van de Bavokerk") blijft wél.
+ * Kerkelijke gemeenten en parochies staan ook in het ANBI-register. Die gaan
+ * naar de kerken, niet naar de goede doelen. Een stichting of vereniging rond
+ * een kerk ("Stichting Vrienden van de Bavokerk") blijft een goed doel.
  */
 const CHURCH =
-  /\b(kerk|kerken|parochie|parochies|diaconie|diakonie|kerkvoogdij|kerkrentmeesters?|kerkenraad|classis|jehovah'?s?|moskee|synagoge|gemeente\s+(te|van|in)\b|(hervormde|gereformeerde|protestantse|evangelische|christelijke|baptisten|doopsgezinde|lutherse|remonstrantse|vrije|oud gereformeerde|pinkster)\s*gemeente|baptistengemeente|pinkstergemeente)/i;
-const ORGANIZATION_FORM = /^(stichting|stg\.?|st\.|vereniging|ver\.|fonds|vrienden|coöperatie|cooperatie)\b/i;
+  /\b(kerk|kerken|kerkgenootschap|parochie|parochies|diaconie|diakonie|kerkvoogdij|kerkrentmeesters?|kerkenraad|kerkeraad|classis|bisdom|jehovah'?s?|moskee|synagoge|gemeente\s+(te|van|in)|(hervormde|gereformeerde|protestantse|evangelische|christelijke|baptisten|doopsgezinde|lutherse|remonstrantse|vrije|oud gereformeerde|pinkster|waalse)\s*gemeenten?|baptistengemeente|pinkstergemeente)\b/i;
+const ORGANIZATION_FORM = /^(de\s+)?(stichting|stg\.?|st\.|vereniging|ver\.|fonds|vrienden|coöperatie|cooperatie)\b/i;
+
+const NOT_A_CONGREGATION = /\b(stichting|vereniging|orkest|museum|koor|zangkoor|omroep)\b/i;
 
 export function isChurchLike(name: string): boolean {
-  if (ORGANIZATION_FORM.test(name.trim())) return false;
+  if (ORGANIZATION_FORM.test(name.trim()) || NOT_A_CONGREGATION.test(name)) return false;
   return CHURCH.test(name);
+}
+
+/*
+ * PKN en CGK komen volledig uit hun eigen lijst (met scriba's); hun ANBI-regels
+ * slaan we over. NGK en HHK nemen we wel mee: een ANBI-regel die bij een
+ * gemeente uit de eigen lijst hoort, vult die aan in plaats van te dubbelen.
+ */
+export const SKIPPED_DENOMINATIONS = ["PKN", "CGK"];
+export const MERGED_DENOMINATIONS = ["NGK", "HHK"];
+
+/** Kerkverbanden die alleen uit het ANBI-register komen, met hun weergavenaam. */
+export const ANBI_CHURCH_LABELS: Record<string, string> = {
+  RK: "Rooms-Katholieke Kerk",
+  GG: "Gereformeerde Gemeenten",
+  GGiN: "Gereformeerde Gemeenten in Nederland",
+  OGG: "Oud Gereformeerde Gemeenten",
+  Baptisten: "Baptistengemeenten",
+  Evangelisch: "Evangelische en pinkstergemeenten",
+  Doopsgezind: "Doopsgezinde gemeenten",
+  Remonstrants: "Remonstrantse gemeenten",
+  OKK: "Oud-Katholieke Kerk",
+  Adventisten: "Zevende-dags Adventisten",
+  Orthodox: "Orthodoxe kerken",
+  Jehova: "Jehova's Getuigen",
+  Islamitisch: "Moskeeën",
+  Joods: "Joodse gemeenten",
+  Overig: "Overige kerkgenootschappen",
+};
+
+export type ChurchClass = { kind: "kerk"; denomination: string } | { kind: "onderdeel" };
+
+/*
+ * Kerkverband afgeleid uit de naam. Volgorde telt: "Christelijke Gereformeerde
+ * Kerk" vóór "Gereformeerde Kerk", "Oud-Katholiek" vóór "Katholiek".
+ * Diaconieën, kerkrentmeesters, deputaatschappen en begraafplaatsen zijn
+ * onderdelen van een kerk, geen eigen organisatie om te benaderen.
+ */
+const RULES: [RegExp, string][] = [
+  [/hersteld hervormd/, "HHK"],
+  [/christelijke gereformeerde|chr\.?\s?geref|chr\.?\s?ger\b/, "CGK"],
+  [/nederlandse gereformeerde|vrijgem|cgk-ngk|\bngk\b/, "NGK"],
+  [/oud[- ]gereformeerde/, "OGG"],
+  [/gereformeerde gemeenten? in nederland/, "GGiN"],
+  [/remonstrant/, "Remonstrants"],
+  [/gereformeerde gemeente/, "GG"],
+  [/oud[- ]katholiek/, "OKK"],
+  [/vrij[- ]katholiek/, "Overig"],
+  [/parochie|rooms|katholiek|\br\.?\s?k\.?\s|\brk\b|bisdom|abdij|klooster/, "RK"],
+  [/protestantse gemeente|protestantse kerk|hervormde gemeente|gereformeerde kerk|geref\.?\s?kerk|luthers|waalse gemeente/, "PKN"],
+  [/doopsgezind|mennonie/, "Doopsgezind"],
+  [/baptist/, "Baptisten"],
+  [/adventist/, "Adventisten"],
+  [/orthodox|armeens|koptisch/, "Orthodox"],
+  [/jehova/, "Jehova"],
+  [/moskee|islamitisch|islamic|moslim/, "Islamitisch"],
+  [/synagoge|joodse|israelitisch|israëlitisch/, "Joods"],
+  [/pinkster|evangeli|vergadering|volle evan|bijbelgemeente|vrije baptisten/, "Evangelisch"],
+];
+const PART =
+  /diaconie|diakonie|kerkrentmeester|kerkvoogdij|college van|deputaatschap|synode|classis|raad van kerken|beheer|begraafplaats|kerkhof|crematorium|kerkelijk onroerend|missiebureau|zending|kerkmuziek|caritas|\bi?pci\b/;
+
+export function classifyChurch(name: string): ChurchClass {
+  const n = name.toLowerCase();
+  if (PART.test(n)) return { kind: "onderdeel" };
+  for (const [re, denomination] of RULES) if (re.test(n)) return { kind: "kerk", denomination };
+  return { kind: "kerk", denomination: "Overig" };
 }
 
 /** Websites die geen eigen site van de instelling zijn. */

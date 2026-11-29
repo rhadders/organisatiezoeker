@@ -5,6 +5,7 @@ import { Check, CircleAlert, Clock, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DENOMINATIONS } from "@/features/import/denominations";
+import { ANBI_CHURCH_LABELS } from "@/features/import/registers-parse";
 import { PROVINCES } from "@/features/organizations/province";
 import { facetCounts, filterToQuery, parseFilter, searchOrganizations } from "@/features/organizations/search";
 import { requireUser } from "@/lib/auth";
@@ -49,7 +50,7 @@ export default async function SearchPage(props: PageProps<"/zoeken">) {
       <aside className="flex w-full flex-col gap-6 md:w-[280px] md:shrink-0">
         <FilterPanel
           filter={filter}
-          denominations={facets.denominations.map((d) => ({ key: d.key, label: DENOMINATIONS[d.key]?.label ?? d.key, n: d.n }))}
+          denominations={facets.denominations.map((d) => ({ key: d.key, label: DENOMINATIONS[d.key]?.label ?? ANBI_CHURCH_LABELS[d.key] ?? d.key, n: d.n }))}
           provinces={PROVINCES.map((p) => ({ key: p, n: facets.provinces.find((x) => x.key === p)?.n ?? 0 }))}
           roles={roles.filter((r) => r.applies_to === "beide" || r.applies_to === filter.type)}
           sectors={facets.sectors}

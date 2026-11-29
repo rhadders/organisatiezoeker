@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { startImport } from "@/features/enrichment/actions";
 import { DENOMINATIONS } from "@/features/import/denominations";
+import { ANBI_CHURCH_LABELS } from "@/features/import/registers-parse";
 import { REGISTERS } from "@/features/import/registers";
 import { requireUser } from "@/lib/auth";
 import { one, query } from "@/lib/db";
@@ -41,6 +42,7 @@ export default async function SourcesPage() {
   ]);
   const charityN = Number(charity?.n ?? 0);
   const byCode = new Map(counts.map((c) => [c.denomination, c]));
+  const anbiChurches = counts.filter((c) => c.denomination in ANBI_CHURCH_LABELS).sort((a, b) => Number(b.n) - Number(a.n));
 
   return (
     <div className="flex flex-col gap-6">
@@ -100,6 +102,25 @@ export default async function SourcesPage() {
                 </tbody>
               </table>
             </div>
+            {anbiChurches.length ? (
+              <div className="flex flex-col gap-2">
+                <div className="text-2xs font-medium uppercase tracking-[0.14em] text-muted-foreground">Uit het ANBI-register</div>
+                <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                  {anbiChurches.map((c) => (
+                    <li key={c.denomination} className="flex justify-between gap-3 border-t border-border py-1.5">
+                      <span>{ANBI_CHURCH_LABELS[c.denomination]}</span>
+                      <span className="text-muted-foreground">
+                        {formatNumber(Number(c.n))} · {percent(Number(c.with_site), Number(c.n))} met website
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-muted-foreground">
+                  Deze kerkverbanden hebben geen openbare gemeentelijst; ze komen mee met de import van het ANBI-register hieronder. NGK- en
+                  HHK-gemeenten uit dat register vullen de lijst van hun kerkverband aan.
+                </p>
+              </div>
+            ) : null}
             <div>
               <Button type="submit">Importeer geselecteerde kerkverbanden</Button>
             </div>
@@ -115,7 +136,8 @@ export default async function SourcesPage() {
           <p className="text-sm text-muted-foreground">
             Het ANBI-register is de basislijst; het CBF-register voegt sector en omvangsklasse toe aan de grotere goede doelen. Importeer ze samen:
             de CBF-import start drie minuten na de ANBI-import, zodat de koppeling op RSIN lukt. Kerkelijke gemeenten en parochies uit het
-            ANBI-register worden overgeslagen; die komen via de kerkverbanden.
+            ANBI-register gaan naar de kerken, met het kerkverband uit hun naam. Alleen PKN en CGK slaan we over (die komen uit hun eigen lijst),
+            net als diaconieën en kerkrentmeesters.
           </p>
           <form action={startImport} className="flex flex-col gap-4">
             <div className="overflow-x-auto">
