@@ -2,7 +2,7 @@ import "server-only";
 
 import { one, query } from "@/lib/db";
 
-import { DEFAULT_PREFERENCE, type SearchFilter } from "./search-shared";
+import { CBF_RECOGNISED, DEFAULT_PREFERENCE, type SearchFilter } from "./search-shared";
 
 export { DEFAULT_PREFERENCE, filterToQuery, parseFilter, type SearchFilter } from "./search-shared";
 
@@ -18,9 +18,12 @@ export function buildWhere(f: SearchFilter, preference: string[] = []): { sql: s
   if (f.denominations?.length) where.push(`o.denomination = any(${add(f.denominations)}::text[])`);
   if (f.provinces?.length) where.push(`o.province = any(${add(f.provinces)}::text[])`);
   if (f.statuses?.length) where.push(`o.enrichment_status = any(${add(f.statuses)}::text[])`);
+  if (f.sectors?.length) where.push(`o.sectors && ${add(f.sectors)}::text[]`);
+  if (f.sizes?.length) where.push(`o.size_class = any(${add(f.sizes)}::text[])`);
+  if (f.cbf) where.push(`o.cbf_status = any(${add(CBF_RECOGNISED)}::text[])`);
   if (f.q) {
     const q = add(`%${f.q}%`);
-    where.push(`(o.name ilike ${q} or o.place ilike ${q} or o.website ilike ${q} or o.classis ilike ${q})`);
+    where.push(`(o.name ilike ${q} or o.alias_name ilike ${q} or o.place ilike ${q} or o.website ilike ${q} or o.classis ilike ${q})`);
   }
   if (f.roles?.length) {
     where.push(
@@ -51,7 +54,7 @@ export type ResultRow = {
   website: string | null; enrichment_status: string; enriched_at: string | null; general_email: string | null;
   contact_id: string | null; contact_name: string | null; contact_role: string | null; contact_email: string | null;
   contact_status: string | null; contact_source: string | null; contact_seen: string | null; contact_kind: string | null;
-  role_label: string | null;
+  role_label: string | null; sectors: string[] | null; size_class: string | null; cbf_status: string | null;
 };
 
 /**
@@ -78,6 +81,7 @@ export async function searchOrganizations(f: SearchFilter, page = 1, pageSize = 
 
   const rows = await query<ResultRow>(
     `select o.id, o.name, o.type, o.denomination, o.place, o.province, o.website, o.enrichment_status, o.enriched_at, o.general_email,
+            o.sectors, o.size_class, o.cbf_status,
             bc.id as contact_id, bc.display_name as contact_name, bc.role as contact_role, bc.email as contact_email,
             bc.status as contact_status, bc.source_url as contact_source, bc.seen_at as contact_seen, bc.email_kind as contact_kind,
             bc.role_label
@@ -121,8 +125,34 @@ export async function facetCounts(f: SearchFilter) {
     `select o.province, count(*) as n from organizations o where ${sql2} and o.province is not null group by 1 order by 1`,
     params2,
   );
+
+  let sectors: { key: string; n: number }[] = [];
+  let sizes: { key: string; n: number }[] = [];
+  let cbf = 0;
+  if (f.type === "goed_doel") {
+    const { sql: s3, params: p3 } = buildWhere({ ...f, sectors: [] });
+    sectors = (
+      await query<{ sector: string; n: string }>(
+        `select s.sector, count(*) as n from organizations o cross join lateral unnest(o.sectors) as s(sector) where ${s3} group by 1 order by 2 desc`,
+        p3,
+      )
+    ).map((r) => ({ key: r.sector, n: Number(r.n) }));
+    const { sql: s4, params: p4 } = buildWhere({ ...f, sizes: [] });
+    sizes = (
+      await query<{ size_class: string; n: string }>(
+        `select o.size_class, count(*) as n from organizations o where ${s4} and o.size_class is not null group by 1 order by 1`,
+        p4,
+      )
+    ).map((r) => ({ key: r.size_class, n: Number(r.n) }));
+    const { sql: s5, params: p5 } = buildWhere({ ...f, cbf: true });
+    cbf = Number((await one<{ n: string }>(`select count(*) as n from organizations o where ${s5}`, p5))?.n ?? 0);
+  }
+
   return {
     denominations: denominations.map((d) => ({ key: d.denomination, n: Number(d.n) })),
     provinces: provinces.map((p) => ({ key: p.province, n: Number(p.n) })),
+    sectors,
+    sizes,
+    cbf,
   };
 }

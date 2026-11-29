@@ -11,6 +11,9 @@ export const COLUMNS: { key: string; label: string; default: boolean }[] = [
   { key: "provincie", label: "Provincie", default: false },
   { key: "type", label: "Kerkverband / type", default: true },
   { key: "classis", label: "Classis / regio", default: false },
+  { key: "sector", label: "Sector (CBF)", default: false },
+  { key: "omvang", label: "Omvangsklasse (CBF)", default: false },
+  { key: "cbf", label: "CBF-status", default: false },
   { key: "contactpersoon", label: "Contactpersoon", default: true },
   { key: "rol", label: "Rol", default: true },
   { key: "email", label: "E-mail", default: true },
@@ -38,6 +41,7 @@ export type ExportOptions = {
 
 type Row = {
   organization_id: string; contact_id: string | null; organisatie: string; plaats: string | null; provincie: string | null; type: string | null; classis: string | null;
+  sector: string | null; omvang: string | null; cbf: string | null;
   contactpersoon: string | null; rol: string | null; email: string | null; telefoon: string | null; website: string | null; postadres: string | null;
   rsin: string | null; bron: string | null; gezien: string | null;
 };
@@ -54,7 +58,7 @@ export async function collectRows(o: ExportOptions): Promise<Row[]> {
     const personal = o.includePersonal ? "" : " and (c.email_kind is distinct from 'persoonlijk')";
     return query<Row>(
       `select o.id as organization_id, c.id as contact_id, o.name as organisatie, o.place as plaats, o.province as provincie,
-              coalesce(o.denomination, o.type) as type, o.classis, c.display_name as contactpersoon, r.label as rol, c.email, c.phone as telefoon,
+              case when o.type = 'goed_doel' then 'Goed doel' else coalesce(o.denomination, o.type) end as type, o.classis, array_to_string(o.sectors, ', ') as sector, o.size_class as omvang, o.cbf_status as cbf, c.display_name as contactpersoon, r.label as rol, c.email, c.phone as telefoon,
               o.website, o.postal_address as postadres, coalesce(o.rsin, o.kvk_number) as rsin, c.source_url as bron, c.seen_at as gezien
        from organizations o
        join contacts c on c.organization_id = o.id and c.is_current and c.status = 'zeker' and c.email is not null${personal}
@@ -67,7 +71,7 @@ export async function collectRows(o: ExportOptions): Promise<Row[]> {
 
   return query<Row>(
     `select o.id as organization_id, bc.id as contact_id, o.name as organisatie, o.place as plaats, o.province as provincie,
-            coalesce(o.denomination, o.type) as type, o.classis,
+            case when o.type = 'goed_doel' then 'Goed doel' else coalesce(o.denomination, o.type) end as type, o.classis, array_to_string(o.sectors, ', ') as sector, o.size_class as omvang, o.cbf_status as cbf,
             bc.display_name as contactpersoon,
             case when bc.email is not null then bc.role_label when o.general_email is not null then 'Algemeen adres' end as rol,
             coalesce(bc.email, o.general_email) as email, null as telefoon,

@@ -7,15 +7,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { startImport } from "@/features/enrichment/actions";
 import { DENOMINATIONS } from "@/features/import/denominations";
+import { REGISTERS } from "@/features/import/registers";
 import { requireUser } from "@/lib/auth";
-import { query } from "@/lib/db";
+import { one, query } from "@/lib/db";
 import { formatDateTime, formatNumber, percent } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Bronnen" };
 
 export default async function SourcesPage() {
   await requireUser();
-  const [counts, imports, running] = await Promise.all([
+  const [counts, imports, running, charity] = await Promise.all([
     query<{ denomination: string; n: string; with_site: string; enriched: string; with_role: string }>(
       `select o.denomination, count(*) as n, count(*) filter (where website is not null) as with_site,
               count(*) filter (where enrichment_status in ('compleet','controleren','niets_gevonden')) as enriched,
@@ -28,7 +29,17 @@ export default async function SourcesPage() {
     query<{ denomination: string; status: string }>(
       "select payload->>'denomination' as denomination, status from jobs where step = 'import_denomination' and status in ('wachtrij','bezig')",
     ),
+    one<{ n: string; with_site: string; cbf: string; cde: string; enriched: string; with_role: string; last_seen: string | null }>(
+      `select count(*) as n, count(*) filter (where website is not null) as with_site,
+              count(*) filter (where cbf_status in ('Erkend','Verscherpt toezicht')) as cbf,
+              count(*) filter (where cbf_status in ('Erkend','Verscherpt toezicht') and size_class in ('C','D','E')) as cde,
+              count(*) filter (where enrichment_status in ('compleet','controleren','niets_gevonden')) as enriched,
+              count(*) filter (where exists (select 1 from contacts c where c.organization_id = o.id and c.is_current and c.status = 'zeker' and c.email is not null and c.role in ('fondsenwerving','communicatie','marketing'))) as with_role,
+              max(last_seen_at) as last_seen
+       from organizations o where type = 'goed_doel'`,
+    ),
   ]);
+  const charityN = Number(charity?.n ?? 0);
   const byCode = new Map(counts.map((c) => [c.denomination, c]));
 
   return (
@@ -36,8 +47,8 @@ export default async function SourcesPage() {
       <div>
         <h1 className="font-serif text-2xl font-medium tracking-tight">Bronnen</h1>
         <p className="text-muted-foreground">
-          De gemeentelijsten van de kerkverbanden zijn de basis. Opnieuw importeren voegt nieuwe gemeenten toe en werkt gewijzigde gegevens bij; niets
-          wordt weggegooid.
+          De gemeentelijsten van de kerkverbanden en de registers van goede doelen zijn de basis. Opnieuw importeren voegt nieuwe organisaties toe en
+          werkt gewijzigde gegevens bij; niets wordt weggegooid.
         </p>
       </div>
 
@@ -98,6 +109,71 @@ export default async function SourcesPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle>Goede doelen en stichtingen</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            Het ANBI-register is de basislijst; het CBF-register voegt sector en omvangsklasse toe aan de grotere goede doelen. Importeer ze samen:
+            de CBF-import start drie minuten na de ANBI-import, zodat de koppeling op RSIN lukt. Kerkelijke gemeenten en parochies uit het
+            ANBI-register worden overgeslagen; die komen via de kerkverbanden.
+          </p>
+          <form action={startImport} className="flex flex-col gap-4">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-sm">
+                <tbody>
+                  {Object.entries(REGISTERS).map(([code, r]) => {
+                    const busy = running.find((x) => x.denomination === code);
+                    return (
+                      <tr key={code} className="border-t border-border first:border-t-0">
+                        <td className="w-8 py-3 pr-3">
+                          <Checkbox id={`imp-${code}`} name="denomination" value={code} defaultChecked={!charityN} />
+                        </td>
+                        <td className="py-3 pr-3">
+                          <Label htmlFor={`imp-${code}`} className="font-medium">
+                            {r.label}
+                          </Label>
+                          <div className="text-xs text-muted-foreground">{r.description}</div>
+                        </td>
+                        <td className="py-3 pr-3 text-xs text-muted-foreground">
+                          {busy ? <Badge variant="accent">{busy.status === "bezig" ? "Bezig" : "In wachtrij"}</Badge> : r.listUrl.replace(/^https?:\/\/(www\.)?/, "")}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <Button type="submit">Importeer geselecteerde registers</Button>
+            </div>
+          </form>
+          {charityN ? (
+            <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+              <div>
+                <span className="text-muted-foreground">Instellingen</span> {formatNumber(charityN)}
+              </div>
+              <div>
+                <span className="text-muted-foreground">Met website</span> {formatNumber(Number(charity?.with_site ?? 0))} ({percent(Number(charity?.with_site ?? 0), charityN)})
+              </div>
+              <div>
+                <span className="text-muted-foreground">CBF-erkend</span> {formatNumber(Number(charity?.cbf ?? 0))}, waarvan {formatNumber(Number(charity?.cde ?? 0))} in klasse C–E
+              </div>
+              <div>
+                <span className="text-muted-foreground">Verrijkt</span> {formatNumber(Number(charity?.enriched ?? 0))} ({percent(Number(charity?.enriched ?? 0), charityN)})
+              </div>
+              <div>
+                <span className="text-muted-foreground">Fondsenwerving, communicatie of marketing</span> {formatNumber(Number(charity?.with_role ?? 0))}
+              </div>
+              <div>
+                <span className="text-muted-foreground">Laatst bijgewerkt</span> {formatDateTime(charity?.last_seen)}
+              </div>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Laatste imports</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-1.5 text-sm">
@@ -106,6 +182,9 @@ export default async function SourcesPage() {
               <span className="text-muted-foreground">{formatDateTime(i.created_at)}</span> · {i.subject}: {String(i.details?.seen ?? 0)} gezien,{" "}
               {String(i.details?.created ?? 0)} nieuw, {String(i.details?.updated ?? 0)} bijgewerkt
               {Number(i.details?.contacts ?? 0) ? `, ${String(i.details?.contacts)} contacten` : ""}
+              {Array.isArray(i.details?.notes) && i.details.notes.length ? (
+                <span className="text-muted-foreground"> · {(i.details.notes as string[]).join(" · ")}</span>
+              ) : null}
             </div>
           ))}
           {!imports.length ? <p className="text-muted-foreground">Nog geen imports gedaan.</p> : null}

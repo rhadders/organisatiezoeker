@@ -30,8 +30,15 @@ export async function createImportRun(denominations: string[]) {
     "insert into enrichment_runs (name, filter_json, status, total) values ($1, $2, 'wachtrij', $3) returning id",
     [`Import ${denominations.join(", ")}`, JSON.stringify({ denominations }), denominations.length],
   );
-  for (const d of denominations) {
-    await query("insert into jobs (run_id, step, payload) values ($1, 'import_denomination', $2)", [run!.id, JSON.stringify({ denomination: d })]);
+  // CBF koppelt op RSIN aan het ANBI-register: dat moet er eerst staan.
+  const ordered = [...denominations].sort((a, b) => (a === "CBF" ? 1 : 0) - (b === "CBF" ? 1 : 0));
+  for (const d of ordered) {
+    const delay = d === "CBF" && ordered.includes("ANBI") ? "3 minutes" : "0 seconds";
+    await query("insert into jobs (run_id, step, payload, scheduled_at) values ($1, 'import_denomination', $2, now() + $3::interval)", [
+      run!.id,
+      JSON.stringify({ denomination: d }),
+      delay,
+    ]);
   }
   return run!.id;
 }

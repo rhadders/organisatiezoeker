@@ -20,6 +20,8 @@ const CANDIDATE_WORDS = [
   ["organisatie", 7], ["bestuur", 7], ["over-ons", 6], ["over", 4], ["wie-zijn-wij", 6], ["gemeente", 5],
   ["adressen", 7], ["colofon", 5], ["team", 6], ["medewerkers", 6], ["pers", 5], ["communicatie", 6],
   ["fondsenwerving", 7], ["diaconie", 4], ["predikant", 4], ["jeugd", 2], ["kerkblad", 4],
+  ["ons-team", 7], ["wie-we-zijn", 6], ["wie-zijn-we", 6], ["onze-mensen", 6], ["medewerker", 5], ["bureau", 4],
+  ["jaarverslag", 4], ["contactpersonen", 7], ["marketing", 5], ["relatiebeheer", 5], ["partners", 2], ["doneren", 2],
 ] as const;
 const MAX_PAGES = 8;
 

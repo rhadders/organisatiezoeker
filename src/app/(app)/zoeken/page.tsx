@@ -52,6 +52,9 @@ export default async function SearchPage(props: PageProps<"/zoeken">) {
           denominations={facets.denominations.map((d) => ({ key: d.key, label: DENOMINATIONS[d.key]?.label ?? d.key, n: d.n }))}
           provinces={PROVINCES.map((p) => ({ key: p, n: facets.provinces.find((x) => x.key === p)?.n ?? 0 }))}
           roles={roles.filter((r) => r.applies_to === "beide" || r.applies_to === filter.type)}
+          sectors={facets.sectors}
+          sizes={facets.sizes}
+          cbfCount={facets.cbf}
           selections={selections}
         />
       </aside>
@@ -107,7 +110,11 @@ export default async function SearchPage(props: PageProps<"/zoeken">) {
                           {r.name}
                         </Link>
                         <div className="mt-1 flex gap-1.5">
-                          {r.denomination ? <Badge variant="secondary">{r.denomination}</Badge> : null}
+                          {r.type === "kerk" && r.denomination ? <Badge variant="secondary">{r.denomination}</Badge> : null}
+                          {r.type === "goed_doel" && r.cbf_status && ["Erkend", "Verscherpt toezicht"].includes(r.cbf_status) ? (
+                            <Badge variant="accent">CBF{r.size_class ? ` · ${r.size_class}` : ""}</Badge>
+                          ) : null}
+                          {r.type === "goed_doel" && r.sectors?.length ? <span className="text-xs text-muted-foreground">{r.sectors.join(", ")}</span> : null}
                           {r.province ? <span className="text-xs text-muted-foreground">{r.province}</span> : null}
                         </div>
                       </td>
