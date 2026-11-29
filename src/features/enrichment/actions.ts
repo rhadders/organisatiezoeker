@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { DENOMINATIONS } from "@/features/import/denominations";
+import { REGISTERS } from "@/features/import/registers";
 import { parseFilter } from "@/features/organizations/search-shared";
 import { requireUser } from "@/lib/auth";
 import { query } from "@/lib/db";
@@ -31,7 +32,7 @@ export async function startRun(_prev: SimpleResult | null, formData: FormData): 
 
 export async function startImport(formData: FormData): Promise<void> {
   const { user } = await requireUser();
-  const codes = formData.getAll("denomination").map(String).filter((c) => c in DENOMINATIONS);
+  const codes = formData.getAll("denomination").map(String).filter((c) => c in DENOMINATIONS || c in REGISTERS);
   if (!codes.length) return;
   const runId = await createImportRun(codes);
   await query("insert into audit_log (actor, action, subject, details) values ($1,'import_gestart',$2,$3)", [user.email ?? "", runId, JSON.stringify(codes)]);

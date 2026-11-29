@@ -5,6 +5,7 @@ import { Check, CircleAlert, Clock, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DENOMINATIONS } from "@/features/import/denominations";
+import { ANBI_CHURCH_LABELS } from "@/features/import/registers-parse";
 import { PROVINCES } from "@/features/organizations/province";
 import { facetCounts, filterToQuery, parseFilter, searchOrganizations } from "@/features/organizations/search";
 import { requireUser } from "@/lib/auth";
@@ -49,9 +50,12 @@ export default async function SearchPage(props: PageProps<"/zoeken">) {
       <aside className="flex w-full flex-col gap-6 md:w-[280px] md:shrink-0">
         <FilterPanel
           filter={filter}
-          denominations={facets.denominations.map((d) => ({ key: d.key, label: DENOMINATIONS[d.key]?.label ?? d.key, n: d.n }))}
+          denominations={facets.denominations.map((d) => ({ key: d.key, label: DENOMINATIONS[d.key]?.label ?? ANBI_CHURCH_LABELS[d.key] ?? d.key, n: d.n }))}
           provinces={PROVINCES.map((p) => ({ key: p, n: facets.provinces.find((x) => x.key === p)?.n ?? 0 }))}
           roles={roles.filter((r) => r.applies_to === "beide" || r.applies_to === filter.type)}
+          sectors={facets.sectors}
+          sizes={facets.sizes}
+          cbfCount={facets.cbf}
           selections={selections}
         />
       </aside>
@@ -107,7 +111,11 @@ export default async function SearchPage(props: PageProps<"/zoeken">) {
                           {r.name}
                         </Link>
                         <div className="mt-1 flex gap-1.5">
-                          {r.denomination ? <Badge variant="secondary">{r.denomination}</Badge> : null}
+                          {r.type === "kerk" && r.denomination ? <Badge variant="secondary">{r.denomination}</Badge> : null}
+                          {r.type === "goed_doel" && r.cbf_status && ["Erkend", "Verscherpt toezicht"].includes(r.cbf_status) ? (
+                            <Badge variant="accent">CBF{r.size_class ? ` · ${r.size_class}` : ""}</Badge>
+                          ) : null}
+                          {r.type === "goed_doel" && r.sectors?.length ? <span className="text-xs text-muted-foreground">{r.sectors.join(", ")}</span> : null}
                           {r.province ? <span className="text-xs text-muted-foreground">{r.province}</span> : null}
                         </div>
                       </td>

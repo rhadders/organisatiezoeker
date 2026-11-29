@@ -22,16 +22,17 @@ export default async function RunPage(props: PageProps<"/verrijking/[id]">) {
     cost_cents: string; created_at: string; started_at: string | null; finished_at: string | null; filter_json: Record<string, unknown>;
   }>("select * from enrichment_runs where id = $1", [id]);
   if (!run) notFound();
+  const charity = (run.filter_json as { type?: string })?.type === "goed_doel";
 
   const [stats, recent, failures] = await Promise.all([
     one<{ scriba: string; bureau: string; either: string; general_only: string }>(
       `select
-         count(distinct o.id) filter (where exists (select 1 from contacts c where c.organization_id = o.id and c.is_current and c.status='zeker' and c.email is not null and c.role='scriba')) as scriba,
-         count(distinct o.id) filter (where exists (select 1 from contacts c where c.organization_id = o.id and c.is_current and c.status='zeker' and c.email is not null and c.role='kerkelijk_bureau')) as bureau,
+         count(distinct o.id) filter (where exists (select 1 from contacts c where c.organization_id = o.id and c.is_current and c.status='zeker' and c.email is not null and c.role = any($2::text[]))) as scriba,
+         count(distinct o.id) filter (where exists (select 1 from contacts c where c.organization_id = o.id and c.is_current and c.status='zeker' and c.email is not null and c.role = any($3::text[]))) as bureau,
          count(distinct o.id) filter (where exists (select 1 from contacts c where c.organization_id = o.id and c.is_current and c.status='zeker' and c.email is not null and c.role in ('scriba','kerkelijk_bureau','fondsenwerving','communicatie','marketing'))) as either,
          count(distinct o.id) filter (where o.general_email is not null and not exists (select 1 from contacts c where c.organization_id = o.id and c.is_current and c.status='zeker' and c.email is not null and c.role <> 'algemeen')) as general_only
        from jobs j join organizations o on o.id = j.organization_id where j.run_id = $1 and j.status = 'klaar'`,
-      [id],
+      [id, charity ? ["fondsenwerving"] : ["scriba"], charity ? ["communicatie", "marketing"] : ["kerkelijk_bureau"]],
     ),
     query<{ organization_id: string; name: string; status: string; finished_at: string | null; last_error: string | null; result: Record<string, unknown> | null }>(
       `select j.organization_id, o.name, j.status, j.finished_at, j.last_error, j.payload->'result' as result
@@ -87,8 +88,8 @@ export default async function RunPage(props: PageProps<"/verrijking/[id]">) {
       </Card>
 
       <div className="flex flex-wrap gap-4">
-        <Stat label="Scriba gevonden" value={Number(stats?.scriba ?? 0)} total={done} />
-        <Stat label="Kerkelijk bureau" value={Number(stats?.bureau ?? 0)} total={done} />
+        <Stat label={charity ? "Fondsenwerving gevonden" : "Scriba gevonden"} value={Number(stats?.scriba ?? 0)} total={done} />
+        <Stat label={charity ? "Communicatie of marketing" : "Kerkelijk bureau"} value={Number(stats?.bureau ?? 0)} total={done} />
         <Stat label="Rol met e-mail" value={Number(stats?.either ?? 0)} total={done} />
         <Stat label="Alleen algemeen adres" value={Number(stats?.general_only ?? 0)} total={done} />
       </div>

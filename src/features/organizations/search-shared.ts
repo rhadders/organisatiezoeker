@@ -10,7 +10,21 @@ export type SearchFilter = {
   verifiedDays?: number;      // contact gezien binnen n dagen
   notExportedDays?: number;   // niet in een export van de laatste n dagen
   statuses?: string[];        // enrichment_status
+  sectors?: string[];         // CBF-sector (goede doelen)
+  sizes?: string[];           // CBF-omvangsklasse A–E
+  cbf?: boolean;              // alleen CBF-erkend
 };
+
+/** CBF-statussen die "erkend" betekenen voor het filter. */
+export const CBF_RECOGNISED = ["Erkend", "Verscherpt toezicht"];
+
+export const SIZE_CLASSES: { key: string; label: string }[] = [
+  { key: "A", label: "A · tot € 50.000" },
+  { key: "B", label: "B · € 50.000 – 200.000" },
+  { key: "C", label: "C · € 200.000 – 1 mln" },
+  { key: "D", label: "D · € 1 – 7,5 mln" },
+  { key: "E", label: "E · vanaf € 7,5 mln" },
+];
 
 export const DEFAULT_PREFERENCE: Record<string, string[]> = {
   kerk: ["scriba", "kerkelijk_bureau", "algemeen"],
@@ -33,6 +47,9 @@ export function parseFilter(sp: Record<string, string | string[] | undefined>): 
     verifiedDays: num(sp.ver),
     notExportedDays: num(sp.nexp),
     statuses: list(sp.status),
+    sectors: list(sp.sec),
+    sizes: list(sp.klasse).filter((k) => /^[A-E]$/.test(k)),
+    cbf: sp.cbf === "1",
   };
 }
 
@@ -47,6 +64,9 @@ export function filterToQuery(f: SearchFilter): string {
   if (f.verifiedDays) p.set("ver", String(f.verifiedDays));
   if (f.notExportedDays) p.set("nexp", String(f.notExportedDays));
   if (f.statuses?.length) p.set("status", f.statuses.join(","));
+  if (f.sectors?.length) p.set("sec", f.sectors.join(","));
+  if (f.sizes?.length) p.set("klasse", f.sizes.join(","));
+  if (f.cbf) p.set("cbf", "1");
   const s = p.toString();
   return s ? `?${s}` : "";
 }

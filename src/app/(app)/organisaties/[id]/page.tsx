@@ -18,6 +18,8 @@ type Org = {
   id: string; type: "kerk" | "goed_doel"; name: string; place: string | null; province: string | null; website: string | null;
   rsin: string | null; kvk_number: string | null; denomination: string | null; classis: string | null; general_email: string | null;
   postal_address: string | null; enrichment_status: string; enriched_at: string | null; blocked_at: string | null; source_list: string | null;
+  alias_name: string | null; anbi_since: string | null; sectors: string[] | null; target_groups: string | null; size_class: string | null;
+  cbf_status: string | null; cbf_url: string | null;
 };
 
 export default async function OrganizationPage(props: PageProps<"/organisaties/[id]">) {
@@ -135,7 +137,29 @@ export default async function OrganizationPage(props: PageProps<"/organisaties/[
             <CardContent className="flex flex-col gap-3 text-sm">
               <Field label="Algemeen e-mailadres">{org.general_email ?? "—"}</Field>
               <Field label="Postadres">{org.postal_address ?? "—"}</Field>
-              {org.classis ? <Field label={org.type === "kerk" ? "Classis / regio" : "Sector"}>{org.classis}</Field> : null}
+              {org.classis ? <Field label="Classis / regio">{org.classis}</Field> : null}
+              {org.alias_name ? <Field label="Ook bekend als">{org.alias_name}</Field> : null}
+              {org.type === "goed_doel" ? (
+                <>
+                  <Field label="ANBI sinds">{org.anbi_since ? formatDate(org.anbi_since) : "—"}</Field>
+                  <Field label="CBF">
+                    {org.cbf_status ? (
+                      org.cbf_url ? (
+                        <a href={org.cbf_url} target="_blank" rel="noreferrer" className="text-navy-700 hover:text-brand-strong">
+                          {org.cbf_status}
+                          {org.size_class ? `, klasse ${org.size_class}` : ""}
+                        </a>
+                      ) : (
+                        `${org.cbf_status}${org.size_class ? `, klasse ${org.size_class}` : ""}`
+                      )
+                    ) : (
+                      <span className="text-muted-foreground">Niet in het CBF-register</span>
+                    )}
+                  </Field>
+                  {org.sectors?.length ? <Field label="Sector">{org.sectors.join(", ")}</Field> : null}
+                  {org.target_groups ? <Field label="Doelgroep">{org.target_groups}</Field> : null}
+                </>
+              ) : null}
               <Field label="Bronlijst">{org.source_list ?? "—"}</Field>
               <Field label="KVK-nummer">{org.kvk_number ?? <span className="text-muted-foreground">Niet opgehaald</span>}</Field>
             </CardContent>

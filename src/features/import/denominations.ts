@@ -26,6 +26,14 @@ export async function importDenomination(code: string, log: (m: string) => void 
       return importNgk(log);
     case "HHK":
       return importHhk(log);
+    case "ANBI": {
+      const { importAnbi } = await import("./registers");
+      return importAnbi(log);
+    }
+    case "CBF": {
+      const { importCbf } = await import("./registers");
+      return importCbf(log);
+    }
     default:
       throw new Error(`Onbekend kerkverband: ${code}`);
   }
